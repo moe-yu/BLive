@@ -16,9 +16,9 @@
 1. 双击 `start.command`（macOS）或 `start.bat`（Windows）。
    - macOS 如果提示“无法打开，因为来自身份不明的开发者”，右键点击 `start.command` → “打开” → 再点“打开”。
    - 第一次启动会自动下载运行环境，需要联网，大概等 1～3 分钟，看到窗口里的提示文字就说明在正常运行，不要关掉。
-2. 程序会自动在 `local` 文件夹生成配置文件 `local/.env` 并打开它，**只需要填一项**：
-   - `BILI_ROOM_ID=` 后面写你的直播间号码（直播间网址 `live.bilibili.com/123456` 里的数字就是 `123456`）
-3. 保存文件（`Ctrl+S`，Mac 是 `Cmd+S`），重新双击启动，就进入直播控制台了。
+2. 窗口里会显示“请输入你的直播间号码”，输入号码后按回车：
+   - 直播间网址是 `live.bilibili.com/123456` 的话，号码就是 `123456`；直接粘贴整段网址也可以。
+3. 程序会自动保存号码、准备其余东西并进入直播控制台，不用手动改任何文件。
 
 B 站的 Cookie 不用填：程序会自动从你电脑上已经登录过 B 站的浏览器里读取并缓存，下次启动直接用。目前会自动尝试 Chrome、Edge、Firefox、Safari。
 
@@ -33,7 +33,7 @@ B 站的 Cookie 不用填：程序会自动从你电脑上已经登录过 B 站�
 
 ## 想改设置
 
-用文本编辑器打开 `local/.env`，每项前面都有中文注释：
+一般不用改。想调整可选设置时，用文本编辑器打开 `local/.env`，每项前面都有中文注释：
 
 - 关闭自动欢迎 / 自动谢礼物：`WELCOME_ENABLED=0` / `GIFT_THANK_ENABLED=0`
 - 修改欢迎语、谢礼物文案：编辑 `welcome-messages.md`、`gift-thanks-messages.md`
@@ -43,7 +43,7 @@ B 站的 Cookie 不用填：程序会自动从你电脑上已经登录过 B 站�
 ## 遇到问题
 
 - **提示“没能从本机浏览器读到 B 站登录信息”**：先用 Chrome / Edge / Firefox / Safari 打开并登录 https://www.bilibili.com ，然后再重新双击启动即可。
-- **提示“BILI_ROOM_ID 必须是直播间数字 ID”**：号码没填或填成了网址，填纯数字就行。
+- **想换直播间号码**：打开 `local/.env`，把 `BILI_ROOM_ID=` 后面的数字改掉；或者把它清空后重新启动，程序会再问一次。
 - **登录失败 / Cookie 失效**：在浏览器重新登录 B 站，再启动一次程序会自动重新读取。
 - **双击没反应或自动安装失败**：确认电脑能联网后重新双击；仍然失败的话，窗口里会显示原因。也可以自己安装 Python（https://www.python.org/downloads/ ，Windows 安装时勾选 “Add python.exe to PATH”）后重新双击。
 - **macOS 没声音**：需要装一下 Xcode 命令行工具（终端里运行 `xcode-select --install`），不播声音不影响其他功能。

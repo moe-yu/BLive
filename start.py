@@ -6,6 +6,7 @@ Python，安装依赖、缩窗口和运行都在这里。
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -48,17 +49,71 @@ def create_env_file(root: Path = ROOT) -> Path | None:
     return target
 
 
-def open_in_editor(path: Path) -> None:
-    """尽力用系统默认文本编辑器打开配置，失败也不影响启动。"""
+def read_env_value(path: Path, key: str) -> str:
+    """读取配置文件里某一项的值。"""
     try:
-        if sys.platform == "darwin":
-            subprocess.Popen(["open", "-e", str(path)])
-        elif os.name == "nt":
-            os.startfile(str(path))  # type: ignore[attr-defined]
-        else:
-            subprocess.Popen(["xdg-open", str(path)])
-    except (OSError, AttributeError):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#") or "=" not in stripped:
+                continue
+            name, value = stripped.split("=", 1)
+            if name.strip() == key:
+                return value.strip()
+    except OSError:
         pass
+    return ""
+
+
+def save_env_value(path: Path, key: str, value: str) -> None:
+    """更新配置文件里某一项；其他内容、注释保持不变。"""
+    try:
+        content = path.read_text(encoding="utf-8")
+    except OSError:
+        content = ""
+    pattern = re.compile(rf"^\s*{re.escape(key)}\s*=.*$")
+    lines = content.splitlines(keepends=True)
+    updated = False
+    for index, line in enumerate(lines):
+        if pattern.match(line.rstrip("\r\n")):
+            newline = "\r\n" if line.endswith("\r\n") else "\n"
+            lines[index] = f"{key}={value}{newline}"
+            updated = True
+            break
+    if not updated:
+        if lines and not lines[-1].endswith(("\n", "\r")):
+            lines[-1] += "\n"
+        lines.append(f"{key}={value}\n")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(lines), encoding="utf-8")
+
+
+def parse_room_id(text: str) -> int | None:
+    """从纯数字或直播间网址里取出直播间号码；认不出返回 None。"""
+    text = text.strip()
+    if not text:
+        return None
+    match = re.search(r"live\.bilibili\.com/(\d+)", text)
+    raw = match.group(1) if match else text
+    if not raw.isdigit():
+        return None
+    room_id = int(raw)
+    return room_id if room_id > 0 else None
+
+
+def prompt_room_id() -> str | None:
+    """在终端里问用户直播间号码，返回填好的号码；取消或关掉窗口返回 None。"""
+    print("请输入你的直播间号码（直接粘贴直播间网址也可以）：")
+    print("例如网址是 https://live.bilibili.com/123456 ，号码就是 123456。")
+    while True:
+        try:
+            answer = input("直播间号码：")
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return None
+        room_id = parse_room_id(answer)
+        if room_id is not None:
+            return str(room_id)
+        print("没看懂，请输入纯数字的直播间号码，或粘贴完整的直播间网址。")
 
 
 def _local_uv_path(root: Path = ROOT) -> Path:
@@ -215,18 +270,22 @@ def main() -> int:
     print("界面将在本窗口打开，按 Ctrl+C 退出。\n")
 
     if not ENV_FILE.is_file():
-        created = create_env_file()
-        if created is not None:
-            print("首次运行：已自动创建配置文件 local/.env，并帮你打开它。")
-            print("只需要填一项：BILI_ROOM_ID= 后面写你的直播间号码（直播网址 live.bilibili.com/ 后面的数字）")
-            print("保存文件后重新双击启动；B 站 Cookie 会自动从你浏览器里读取，不用手填。")
-            print("请确认浏览器已经登录过 bilibili.com。不会弄？看项目根目录的 README.md。")
-            open_in_editor(created)
-        else:
+        if create_env_file() is None:
             print("错误：未找到配置文件 local/.env，也找不到模板 .env.example。")
             print("请重新下载完整的项目后再试。")
-        pause()
-        return 1
+            pause()
+            return 1
+        print("首次运行：已自动生成配置文件。")
+
+    if parse_room_id(read_env_value(ENV_FILE, "BILI_ROOM_ID")) is None:
+        room_id = prompt_room_id()
+        if room_id is None:
+            print("没有填写直播间号码，已退出。")
+            pause()
+            return 1
+        save_env_value(ENV_FILE, "BILI_ROOM_ID", room_id)
+        print(f"已保存直播间号码：{room_id}")
+        print("B 站 Cookie 会自动从浏览器读取，不需要填写。\n")
 
     try:
         python = ensure_runtime()

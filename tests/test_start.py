@@ -158,3 +158,51 @@ def test_pause_survives_closed_stdin(monkeypatch, capsys):
     start.pause()
 
     assert "按回车关闭窗口" in capsys.readouterr().out
+
+
+def test_parse_room_id_accepts_number_and_url():
+    assert start.parse_room_id("123456") == 123456
+    assert start.parse_room_id("  https://live.bilibili.com/987654?foo=1 ") == 987654
+    assert start.parse_room_id("abc") is None
+    assert start.parse_room_id("") is None
+    assert start.parse_room_id("0") is None
+
+
+def test_prompt_room_id_retries_until_valid(monkeypatch, capsys):
+    answers = iter(["乱写的", "https://live.bilibili.com/123456"])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+
+    assert start.prompt_room_id() == "123456"
+    assert "没看懂" in capsys.readouterr().out
+
+
+def test_prompt_room_id_returns_none_on_closed_stdin(monkeypatch):
+    def closed(prompt=""):
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", closed)
+
+    assert start.prompt_room_id() is None
+
+
+def test_save_env_value_keeps_other_lines(tmp_path):
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "# 注释\nBILI_ROOM_ID=\nWELCOME_ENABLED=1\n", encoding="utf-8"
+    )
+
+    start.save_env_value(env_file, "BILI_ROOM_ID", "123456")
+
+    assert env_file.read_text(encoding="utf-8") == (
+        "# 注释\nBILI_ROOM_ID=123456\nWELCOME_ENABLED=1\n"
+    )
+    assert start.read_env_value(env_file, "BILI_ROOM_ID") == "123456"
+
+
+def test_save_env_value_appends_missing_key(tmp_path):
+    env_file = tmp_path / ".env"
+    env_file.write_text("WELCOME_ENABLED=1", encoding="utf-8")
+
+    start.save_env_value(env_file, "BILI_ROOM_ID", "42")
+
+    assert env_file.read_text(encoding="utf-8") == "WELCOME_ENABLED=1\nBILI_ROOM_ID=42\n"
