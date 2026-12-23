@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,8 @@ name = "bilibili-live-welcome"
 version = "0.1.0"
 description = "使用 blivedm 显示直播消息，并通过终端和自动规则发送 B 站弹幕"
 requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = [
     "aiohttp>=3.14,<4",
     # aiohttp>=3.13 解 br 响应时调用 brotli.Decompressor.process(data, max_length)，
