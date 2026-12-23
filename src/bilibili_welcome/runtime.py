@@ -210,10 +210,8 @@ class LiveSession:
 
     def _make_refresh_auth(
         self, cookies: Dict[str, str]
-    ) -> Optional[Callable[[], Awaitable[None]]]:
-        if not self.settings.auto_refresh_cookie:
-            return None
-        refresher = BrowserCookieRefresher(self.settings.browser, self.settings.env_file)
+    ) -> Callable[[], Awaitable[None]]:
+        refresher = BrowserCookieRefresher(self.settings.cookies_file)
 
         async def refresh() -> None:
             await refresher.refresh(cookies)
@@ -224,14 +222,12 @@ class LiveSession:
         return refresh
 
     async def _authenticate(
-        self, refresh_auth: Optional[Callable[[], Awaitable[None]]]
+        self, refresh_auth: Callable[[], Awaitable[None]]
     ) -> Dict[str, object]:
         try:
             return await self.api.current_user()
         except BilibiliAPIError:
-            if refresh_auth is None:
-                raise
-            self.publish(ViewEvent("status", "Cookie 已失效，正在刷新浏览器 Cookie…"))
+            self.publish(ViewEvent("status", "Cookie 已失效，正在自动重新读取浏览器 Cookie…"))
             await refresh_auth()
             return await self.api.current_user()
 

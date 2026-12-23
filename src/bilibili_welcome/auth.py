@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
-import re
 import sys
 import tempfile
 from pathlib import Path
@@ -87,52 +87,36 @@ def load_bilibili_cookies_any(preferred: str = "chrome") -> Tuple[Dict[str, str]
         except BrowserCookieError:
             continue
     raise BrowserCookieError(
-        "没能从本机浏览器自动读取 B 站 Cookie。请先用浏览器打开并登录 bilibili.com；"
-        "如果登录的不是默认浏览器，把 BILI_BROWSER 改成你用的浏览器"
-        "（chrome、edge、firefox、safari）"
+        "没能从本机浏览器读到 B 站登录信息。请先用 Chrome / Edge / Firefox / Safari "
+        "打开并登录 bilibili.com，然后再启动本程序"
     )
 
 
-def persist_cookies(env_file: Path, cookies: Dict[str, str]) -> None:
-    """把新 Cookie 写回 .env，同时尽量保留原文件的注释和排版。"""
-    env_file = env_file.expanduser()
-    env_file.parent.mkdir(parents=True, exist_ok=True)
+def load_cached_cookies(cache_file: Path) -> Dict[str, str]:
+    """读取上次自动保存的 Cookie 缓存；不存在或损坏时返回空字典。"""
     try:
-        content = env_file.read_text(encoding="utf-8") if env_file.exists() else ""
-    except OSError as exc:
-        raise BrowserCookieError(f"读取配置文件失败：{env_file}") from exc
-
-    lines = content.splitlines(keepends=True)
-    replacements = {
-        name: value for name, value in cookies.items() if name in _PERSISTED_COOKIE_NAMES
+        raw = json.loads(cache_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        name: value
+        for name, value in raw.items()
+        if name in _PERSISTED_COOKIE_NAMES and isinstance(value, str) and value
     }
-    env_names = {
-        "SESSDATA": "BILI_SESSDATA",
-        "bili_jct": "BILI_BILI_JCT",
-        "DedeUserID": "BILI_DEDEUSERID",
+
+
+def persist_cookies(cache_file: Path, cookies: Dict[str, str]) -> None:
+    """把 Cookie 自动缓存到本地文件（仅当前用户可读写）。"""
+    cache_file = cache_file.expanduser()
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        name: value
+        for name, value in cookies.items()
+        if name in _PERSISTED_COOKIE_NAMES and value
     }
-    seen = set()
-    pattern = re.compile(r"^(\s*)(BILI_SESSDATA|BILI_BILI_JCT|BILI_DEDEUSERID)(\s*=).*$")
-    updated_lines = []
-    for line in lines:
-        match = pattern.match(line.rstrip("\r\n"))
-        if match:
-            env_name = match.group(2)
-            cookie_name = next(name for name, mapped in env_names.items() if mapped == env_name)
-            if cookie_name in replacements:
-                newline = "\r\n" if line.endswith("\r\n") else "\n"
-                updated_lines.append(f"{env_name}={replacements[cookie_name]}{newline}")
-                seen.add(cookie_name)
-                continue
-        updated_lines.append(line)
-
-    if updated_lines and not updated_lines[-1].endswith(("\n", "\r")):
-        updated_lines[-1] += "\n"
-    for cookie_name, value in replacements.items():
-        if cookie_name not in seen:
-            updated_lines.append(f"{env_names[cookie_name]}={value}\n")
-
-    _atomic_write_private(env_file, "".join(updated_lines))
+    _atomic_write_private(cache_file, json.dumps(payload, ensure_ascii=False))
 
 
 def _atomic_write_private(path: Path, content: str) -> None:
@@ -148,7 +132,7 @@ def _atomic_write_private(path: Path, content: str) -> None:
         os.replace(temporary, path)
         temporary = None
     except OSError as exc:
-        raise BrowserCookieError(f"写入配置文件失败：{path}") from exc
+        raise BrowserCookieError(f"写入 Cookie 缓存失败：{path}") from exc
     finally:
         if fd is not None:
             os.close(fd)
@@ -160,16 +144,15 @@ def _atomic_write_private(path: Path, content: str) -> None:
 
 
 class BrowserCookieRefresher:
-    """线程安全地读取浏览器 Cookie 并更新当前 API Cookie。"""
+    """线程安全地从浏览器重新读取 Cookie 并更新当前 API Cookie。"""
 
-    def __init__(self, browser: str, env_file: Path) -> None:
-        self.browser = browser
-        self.env_file = env_file
+    def __init__(self, cookies_file: Path) -> None:
+        self.cookies_file = cookies_file
         self._lock = asyncio.Lock()
 
     async def refresh(self, cookies: Dict[str, str]) -> None:
         async with self._lock:
-            fresh = await asyncio.to_thread(load_bilibili_cookies, self.browser)
+            fresh, _browser = await asyncio.to_thread(load_bilibili_cookies_any)
             cookies.clear()
             cookies.update(fresh)
-            await asyncio.to_thread(persist_cookies, self.env_file, fresh)
+            await asyncio.to_thread(persist_cookies, self.cookies_file, fresh)

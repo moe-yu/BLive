@@ -29,3 +29,25 @@ def test_load_any_gives_friendly_error_when_all_fail(monkeypatch):
 
     with pytest.raises(auth.BrowserCookieError, match="bilibili.com"):
         auth.load_bilibili_cookies_any("chrome")
+
+
+def test_persist_and_load_cookie_cache_roundtrip(tmp_path):
+    cache = tmp_path / "local" / "cookies.json"
+
+    auth.persist_cookies(
+        cache,
+        {"SESSDATA": "s", "bili_jct": "j", "DedeUserID": "7", "other": "x"},
+    )
+
+    assert auth.load_cached_cookies(cache) == {
+        "SESSDATA": "s",
+        "bili_jct": "j",
+        "DedeUserID": "7",
+    }
+
+
+def test_load_cached_cookies_ignores_missing_or_broken_file(tmp_path):
+    assert auth.load_cached_cookies(tmp_path / "missing.json") == {}
+    broken = tmp_path / "cookies.json"
+    broken.write_text("not json", encoding="utf-8")
+    assert auth.load_cached_cookies(broken) == {}
