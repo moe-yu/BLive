@@ -5,11 +5,13 @@ Python，安装依赖、缩窗口和运行都在这里。
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 
@@ -100,8 +102,35 @@ def parse_room_id(text: str) -> int | None:
     return room_id if room_id > 0 else None
 
 
+ROOM_API = "https://api.live.bilibili.com/room/v1/Room/room_init?id={}"
+ROOM_API_USER_AGENT = "Mozilla/5.0 AppleWebKit/537.36 Chrome/140 Safari/537.36"
+
+
+def lookup_room(room_id: int) -> tuple[bool | None, int]:
+    """向 B 站确认直播间是否存在。
+
+    返回 (是否存在, 真实房间号)：True 表示存在（短号会换成真实房间号）；
+    False 表示 B 站说没有这个直播间；None 表示网络异常，暂时无法确认。
+    """
+    request = urllib.request.Request(
+        ROOM_API.format(room_id), headers={"User-Agent": ROOM_API_USER_AGENT}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=8) as response:
+            payload = json.loads(response.read().decode("utf-8", "replace"))
+    except (OSError, ValueError):
+        return None, room_id
+    if payload.get("code") == 0 and payload.get("data"):
+        try:
+            real_id = int(payload["data"].get("room_id") or room_id)
+        except (TypeError, ValueError):
+            real_id = room_id
+        return True, real_id
+    return False, room_id
+
+
 def prompt_room_id() -> str | None:
-    """在终端里问用户直播间号码，返回填好的号码；取消或关掉窗口返回 None。"""
+    """在终端里问用户直播间号码，并用 B 站接口确认；取消或关掉窗口返回 None。"""
     print("请输入你的直播间号码（直接粘贴直播间网址也可以）：")
     print("例如网址是 https://live.bilibili.com/123456 ，号码就是 123456。")
     while True:
@@ -111,9 +140,20 @@ def prompt_room_id() -> str | None:
             print()
             return None
         room_id = parse_room_id(answer)
-        if room_id is not None:
+        if room_id is None:
+            print("没看懂，请输入纯数字的直播间号码，或粘贴完整的直播间网址。")
+            continue
+        print("正在向 B 站确认这个直播间……")
+        exists, real_id = lookup_room(room_id)
+        if exists is False:
+            print("B 站没有这个直播间，请检查号码后重新输入。")
+            continue
+        if exists is None:
+            print("网络不通，暂时无法向 B 站确认；先按你输入的号码继续。")
             return str(room_id)
-        print("没看懂，请输入纯数字的直播间号码，或粘贴完整的直播间网址。")
+        if real_id != room_id:
+            print(f"已识别为直播间 {real_id}。")
+        return str(real_id)
 
 
 def _local_uv_path(root: Path = ROOT) -> Path:

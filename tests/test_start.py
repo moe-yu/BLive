@@ -171,6 +171,7 @@ def test_parse_room_id_accepts_number_and_url():
 def test_prompt_room_id_retries_until_valid(monkeypatch, capsys):
     answers = iter(["乱写的", "https://live.bilibili.com/123456"])
     monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+    monkeypatch.setattr(start, "lookup_room", lambda room_id: (True, room_id))
 
     assert start.prompt_room_id() == "123456"
     assert "没看懂" in capsys.readouterr().out
@@ -206,3 +207,77 @@ def test_save_env_value_appends_missing_key(tmp_path):
     start.save_env_value(env_file, "BILI_ROOM_ID", "42")
 
     assert env_file.read_text(encoding="utf-8") == "WELCOME_ENABLED=1\nBILI_ROOM_ID=42\n"
+
+
+class _FakeResponse:
+    def __init__(self, body: bytes):
+        self._body = body
+
+    def read(self) -> bytes:
+        return self._body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+
+def test_lookup_room_returns_real_room_id(monkeypatch):
+    monkeypatch.setattr(
+        start.urllib.request,
+        "urlopen",
+        lambda request, timeout=None: _FakeResponse(
+            b'{"code":0,"data":{"room_id":7734200,"short_id":6}}'
+        ),
+    )
+
+    assert start.lookup_room(6) == (True, 7734200)
+
+
+def test_lookup_room_reports_missing_room(monkeypatch):
+    monkeypatch.setattr(
+        start.urllib.request,
+        "urlopen",
+        lambda request, timeout=None: _FakeResponse(
+            '{"code":60004,"msg":"房间不存在","data":[]}'.encode("utf-8")
+        ),
+    )
+
+    assert start.lookup_room(999999999) == (False, 999999999)
+
+
+def test_lookup_room_treats_network_error_as_unknown(monkeypatch):
+    def fail(request, timeout=None):
+        raise OSError("network down")
+
+    monkeypatch.setattr(start.urllib.request, "urlopen", fail)
+
+    assert start.lookup_room(123456) == (None, 123456)
+
+
+def test_prompt_room_id_rejects_room_missing_from_api(monkeypatch, capsys):
+    answers = iter(["999999999", "123456"])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+    monkeypatch.setattr(
+        start, "lookup_room", lambda room_id: (room_id == 123456, room_id)
+    )
+
+    assert start.prompt_room_id() == "123456"
+    assert "没有这个直播间" in capsys.readouterr().out
+
+
+def test_prompt_room_id_returns_real_id_for_short_room(monkeypatch, capsys):
+    monkeypatch.setattr("builtins.input", lambda prompt="": "6")
+    monkeypatch.setattr(start, "lookup_room", lambda room_id: (True, 7734200))
+
+    assert start.prompt_room_id() == "7734200"
+    assert "7734200" in capsys.readouterr().out
+
+
+def test_prompt_room_id_accepts_input_when_network_unknown(monkeypatch, capsys):
+    monkeypatch.setattr("builtins.input", lambda prompt="": "123456")
+    monkeypatch.setattr(start, "lookup_room", lambda room_id: (None, room_id))
+
+    assert start.prompt_room_id() == "123456"
+    assert "网络不通" in capsys.readouterr().out
