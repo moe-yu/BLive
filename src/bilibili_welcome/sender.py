@@ -11,6 +11,9 @@ from .config import Settings
 
 LOGGER = logging.getLogger("bilibili_welcome.sender")
 
+# 1 电池 = 100 金瓜子；礼物消息的 price/total_coin 都是金瓜子。
+COINS_PER_BATTERY = 100
+
 
 class ActionDebounce:
     """丢弃窗口内的重复触发：第一次立即生效，连点不会重复发送也不会补发。"""
@@ -111,8 +114,12 @@ class AutoResponder:
         )
         self._queue(text, "欢迎")
 
-    def gift_thanks(self, username: str, gift_name: str, count: int) -> None:
+    def gift_thanks(
+        self, username: str, gift_name: str, count: int, total_coins: int = 0
+    ) -> None:
         if not self.settings.gift_thank_enabled or not gift_name:
+            return
+        if total_coins < self.settings.gift_thank_min_battery * COINS_PER_BATTERY:
             return
         from .messages import choose_message
 

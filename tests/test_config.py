@@ -12,8 +12,8 @@ def _clean_env(monkeypatch):
     for key in (
         "BILI_ROOM_ID", "WELCOME_MESSAGES_FILE", "GIFT_MESSAGES_FILE",
         "WELCOME_ENABLED", "GIFT_THANK_ENABLED",
-        "WELCOME_USER_COOLDOWN", "WELCOME_SEND_INTERVAL",
-        "BILI_MAX_MESSAGE_LENGTH", "BILI_USER_AGENT", "BILI_ACTION_DEBOUNCE",
+        "WELCOME_USER_COOLDOWN", "WELCOME_SEND_INTERVAL_MS",
+        "BILI_MAX_MESSAGE_LENGTH", "BILI_USER_AGENT", "GIFT_THANK_MIN_BATTERY",
         "LIVE_FEED_ENABLED", "LIVE_FEED_TYPES", "LIVE_FEED_INTERACT_TYPES",
         "LIVE_FEED_SHOW_UID", "LIVE_FEED_SHOW_MEDAL", "LIVE_FEED_SHOW_MIRROR",
     ):
@@ -46,8 +46,8 @@ def test_loads_settings_and_cookie_cache(tmp_path, monkeypatch):
     env_file = tmp_path / ".env"
     env_file.write_text(
         "BILI_ROOM_ID=123\n"
-        "WELCOME_MESSAGES_FILE=messages.md\n"
-        "BILI_ACTION_DEBOUNCE=2.5\n",
+        "WELCOME_ENABLED=1\n"
+        "WELCOME_MESSAGES_FILE=messages.md\n",
         encoding="utf-8",
     )
 
@@ -62,7 +62,8 @@ def test_loads_settings_and_cookie_cache(tmp_path, monkeypatch):
     assert settings.welcome_enabled is True
     assert settings.gift_messages == ("谢谢 {username} 的 {gift_name} × {num}",)
     assert settings.gift_thank_enabled is True
-    assert settings.action_debounce == 2.5
+    assert settings.send_interval == 0.41
+    assert settings.gift_thank_min_battery == 100
 
 
 def test_missing_cookie_cache_reads_browser_and_writes_cache(tmp_path, monkeypatch):
@@ -170,6 +171,7 @@ def test_loads_live_feed_options(tmp_path):
         "GIFT_MESSAGES_FILE=gift.md\n"
         "LIVE_FEED_ENABLED=1\n"
         "LIVE_FEED_TYPES=danmaku,gift,superchat\n"
+        "LIVE_FEED_INTERACT_TYPES=1,2,3,4,5,6\n"
         "LIVE_FEED_SHOW_UID=1\n"
         "LIVE_FEED_SHOW_MEDAL=0\n"
         "LIVE_FEED_SHOW_MIRROR=1\n",
@@ -229,12 +231,12 @@ def test_loads_interact_types(tmp_path):
     assert settings.live_feed_interact_types == (1, 3)
 
 
-def test_defaults_to_all_interact_types(tmp_path):
+def test_defaults_to_only_follow_and_mutual_follow_interacts(tmp_path):
     env_file = _write_min_env(tmp_path, "")
 
     settings = Settings.from_env(str(env_file))
 
-    assert settings.live_feed_interact_types == (1, 2, 3, 4, 5, 6)
+    assert settings.live_feed_interact_types == (2, 5)
 
 
 def test_rejects_unknown_interact_type(tmp_path):
@@ -248,4 +250,40 @@ def test_rejects_non_numeric_interact_type(tmp_path):
     env_file = _write_min_env(tmp_path, "LIVE_FEED_INTERACT_TYPES=进房\n")
 
     with pytest.raises(ConfigurationError, match="只能是数字"):
+        Settings.from_env(str(env_file))
+
+
+def test_defaults_match_new_settings(tmp_path):
+    _write_cookie_cache(tmp_path)
+    (tmp_path / "gift-thanks-messages.md").write_text(
+        "- 谢谢 {username} 的 {gift_name} × {num}\n", encoding="utf-8"
+    )
+    env_file = tmp_path / ".env"
+    env_file.write_text("BILI_ROOM_ID=123\n", encoding="utf-8")
+
+    settings = Settings.from_env(str(env_file))
+
+    assert settings.welcome_enabled is False
+    assert settings.send_interval == 0.41
+    assert settings.gift_thank_enabled is True
+    assert settings.gift_thank_min_battery == 100
+    assert settings.live_feed_interact_types == (2, 5)
+
+
+def test_reads_millisecond_interval_and_gift_threshold(tmp_path):
+    env_file = _write_min_env(
+        tmp_path,
+        "WELCOME_SEND_INTERVAL_MS=1500\nGIFT_THANK_MIN_BATTERY=0\n",
+    )
+
+    settings = Settings.from_env(str(env_file))
+
+    assert settings.send_interval == 1.5
+    assert settings.gift_thank_min_battery == 0
+
+
+def test_rejects_negative_gift_threshold(tmp_path):
+    env_file = _write_min_env(tmp_path, "GIFT_THANK_MIN_BATTERY=-1\n")
+
+    with pytest.raises(ConfigurationError, match="不能小于 0"):
         Settings.from_env(str(env_file))

@@ -36,10 +36,11 @@ B 站的 Cookie 不用填：程序会自动从你电脑上已经登录过 B 站�
 
 一般不用改。想调整可选设置时，用文本编辑器打开 `local/.env`，每项前面都有中文注释：
 
-- 关闭自动欢迎 / 自动谢礼物：`WELCOME_ENABLED=0` / `GIFT_THANK_ENABLED=0`
+- 开启自动欢迎：`WELCOME_ENABLED=1`（默认关闭）；关闭自动谢礼物：`GIFT_THANK_ENABLED=0`
+- 只感谢价值不低于某个电池数的礼物：`GIFT_THANK_MIN_BATTERY=100`（默认 100 电池，0 表示全部都感谢）
 - 修改欢迎语、谢礼物文案：编辑 `welcome-messages.md`、`gift-thanks-messages.md`
 - 不想看某些消息：改 `LIVE_FEED_TYPES`，或 `LIVE_FEED_ENABLED=0` 全部关闭
-- 自动发言间隔、同一人冷却时间：`WELCOME_SEND_INTERVAL`、`WELCOME_USER_COOLDOWN`
+- 自动发言最小间隔（毫秒）、同一人欢迎冷却：`WELCOME_SEND_INTERVAL_MS=410`、`WELCOME_USER_COOLDOWN`
 
 ## 遇到问题
 

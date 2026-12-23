@@ -21,6 +21,9 @@ AUDIO_RESTART_DELAY = 2.0
 AUDIO_MAX_RESTARTS = 3
 AUDIO_STABLE_SECONDS = 60.0
 
+# 表情/礼物连点防抖窗口固定为 1 秒，不开放配置。
+ACTION_DEBOUNCE_SECONDS = 1.0
+
 
 @dataclass
 class SessionState:
@@ -56,10 +59,16 @@ class LiveEventHandler(blivedm.BaseHandler):
         self, client: blivedm.BLiveClient, message: web_models.GiftMessage
     ) -> None:
         self._publish(self.formatter.gift(message))
+        num = max(int(message.num or 1), 1)
+        total_coins = max(int(message.total_coin or 0), 0)
+        price = max(int(message.price or 0), 0)
+        if total_coins <= 0 and price > 0:
+            total_coins = price * num
         self.responder.gift_thanks(
             str(message.uname or "观众"),
             str(message.gift_name or ""),
-            max(int(message.num or 1), 1),
+            num,
+            total_coins,
         )
 
     def _on_super_chat(
@@ -138,7 +147,7 @@ class LiveSession:
         self._responder: AutoResponder | None = None
         self._stopped = False
         self._stop_requested = False
-        self._action_debounce = ActionDebounce(settings.action_debounce)
+        self._action_debounce = ActionDebounce(ACTION_DEBOUNCE_SECONDS)
         self._audio: LiveAudioPlayer | None = None
         self._audio_watch: asyncio.Task | None = None
         self._audio_lock = asyncio.Lock()
@@ -389,5 +398,5 @@ class LiveSession:
         """表情/礼物的连点防抖：窗口内的重复触发直接拒绝，不排队补发。"""
         if not await self._action_debounce.acquire():
             raise ValueError(
-                f"操作太快，请 {self.settings.action_debounce:g} 秒后再试"
+                f"操作太快，请 {ACTION_DEBOUNCE_SECONDS:g} 秒后再试"
             )

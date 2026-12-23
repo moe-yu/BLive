@@ -18,6 +18,9 @@ class ConfigurationError(ValueError):
 LIVE_FEED_TYPES = ("danmaku", "gift", "superchat", "guard", "interact")
 # 互动消息的类型编号：1 进房、2 关注、3 分享、4 特别关注、5 互粉、6 点赞。
 LIVE_FEED_INTERACT_TYPES = (1, 2, 3, 4, 5, 6)
+# 互动类型编号全集：1 进房、2 关注、3 分享、4 特别关注、5 互粉、6 点赞。
+# 默认只显示关注和互粉。
+DEFAULT_LIVE_FEED_INTERACT_TYPES = (2, 5)
 _LIVE_FEED_TYPE_SET = frozenset(LIVE_FEED_TYPES)
 
 
@@ -92,6 +95,19 @@ def _env_int(name: str, default: int) -> int:
     return result
 
 
+def _env_non_negative_int(name: str, default: int) -> int:
+    value = os.getenv(name)
+    if value is None or not value.strip():
+        return default
+    try:
+        result = int(value)
+    except ValueError as exc:
+        raise ConfigurationError(f"{name} 必须是整数") from exc
+    if result < 0:
+        raise ConfigurationError(f"{name} 不能小于 0")
+    return result
+
+
 def _env_room_id() -> int:
     raw = os.getenv("BILI_ROOM_ID", "").strip()
     try:
@@ -130,16 +146,17 @@ class Settings:
     send_interval: float
     max_message_length: int
     user_agent: str
-    welcome_enabled: bool = True
+    welcome_enabled: bool = False
     env_file: Path = Path(".env")
     cookies_file: Path = Path("cookies.json")
+    gift_thank_min_battery: int = 100
     live_feed_enabled: bool = True
     live_feed_types: Tuple[str, ...] = LIVE_FEED_TYPES
-    live_feed_interact_types: Tuple[int, ...] = LIVE_FEED_INTERACT_TYPES
+    live_feed_interact_types: Tuple[int, ...] = DEFAULT_LIVE_FEED_INTERACT_TYPES
     live_feed_show_uid: bool = False
     live_feed_show_medal: bool = True
     live_feed_show_mirror: bool = False
-    action_debounce: float = 1.0
+
     @classmethod
     def from_env(cls, env_file: Optional[str] = ".env") -> "Settings":
         env_path = _resolve_env_file(env_file)
@@ -159,7 +176,7 @@ class Settings:
         if not messages_file_value:
             raise ConfigurationError("WELCOME_MESSAGES_FILE 不能为空")
         messages_file = _resolve_resource_path(messages_file_value, env_path)
-        welcome_enabled = _env_bool("WELCOME_ENABLED", True)
+        welcome_enabled = _env_bool("WELCOME_ENABLED", False)
         if welcome_enabled:
             try:
                 welcome_messages = load_messages(messages_file)
@@ -197,8 +214,9 @@ class Settings:
             gift_messages=gift_messages,
             gift_messages_file=gift_messages_file,
             gift_thank_enabled=gift_thank_enabled,
+            gift_thank_min_battery=_env_non_negative_int("GIFT_THANK_MIN_BATTERY", 100),
             user_cooldown=_env_float("WELCOME_USER_COOLDOWN", 300),
-            send_interval=_env_float("WELCOME_SEND_INTERVAL", 6),
+            send_interval=_env_float("WELCOME_SEND_INTERVAL_MS", 410) / 1000,
             max_message_length=_env_int("BILI_MAX_MESSAGE_LENGTH", 40),
             user_agent=os.getenv(
                 "BILI_USER_AGENT",
@@ -208,10 +226,9 @@ class Settings:
             live_feed_enabled=_env_bool("LIVE_FEED_ENABLED", True),
             live_feed_types=_env_csv("LIVE_FEED_TYPES", LIVE_FEED_TYPES),
             live_feed_interact_types=_env_int_csv(
-                "LIVE_FEED_INTERACT_TYPES", LIVE_FEED_INTERACT_TYPES
+                "LIVE_FEED_INTERACT_TYPES", DEFAULT_LIVE_FEED_INTERACT_TYPES
             ),
             live_feed_show_uid=_env_bool("LIVE_FEED_SHOW_UID", False),
             live_feed_show_medal=_env_bool("LIVE_FEED_SHOW_MEDAL", True),
             live_feed_show_mirror=_env_bool("LIVE_FEED_SHOW_MIRROR", False),
-            action_debounce=_env_float("BILI_ACTION_DEBOUNCE", 1.0),
         )
