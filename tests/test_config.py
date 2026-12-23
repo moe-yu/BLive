@@ -34,6 +34,7 @@ def test_real_send_requires_auth(tmp_path, monkeypatch):
     for key in (
         "BILI_ROOM_ID", "BILI_SESSDATA", "BILI_BILI_JCT", "BILI_COOKIE",
         "BILI_DEDEUSERID", "WELCOME_MESSAGES_FILE",
+        "BILI_AUTO_REFRESH_COOKIE", "BILI_BROWSER",
     ):
         monkeypatch.delenv(key, raising=False)
     messages_file = tmp_path / "messages.md"
@@ -42,7 +43,7 @@ def test_real_send_requires_auth(tmp_path, monkeypatch):
     gift_messages_file.write_text("- 谢谢 {username} 的 {gift_name} × {num}\n", encoding="utf-8")
     env_file = tmp_path / ".env"
     env_file.write_text(
-        "BILI_ROOM_ID=123\nWELCOME_MESSAGES_FILE=messages.md\n",
+        "BILI_ROOM_ID=123\nWELCOME_MESSAGES_FILE=messages.md\nBILI_AUTO_REFRESH_COOKIE=0\n",
         encoding="utf-8",
     )
     with pytest.raises(ConfigurationError, match="BILI_SESSDATA"):
@@ -220,4 +221,67 @@ def test_rejects_non_numeric_interact_type(tmp_path, monkeypatch):
     env_file = _write_min_env(tmp_path, monkeypatch, "LIVE_FEED_INTERACT_TYPES=进房\n")
 
     with pytest.raises(ConfigurationError, match="只能是数字"):
+        Settings.from_env(str(env_file))
+
+
+def test_auto_reads_cookies_from_browser_when_missing(tmp_path, monkeypatch):
+    from bilibili_welcome import auth
+
+    for key in (
+        "BILI_ROOM_ID", "BILI_SESSDATA", "BILI_BILI_JCT", "BILI_COOKIE",
+        "BILI_DEDEUSERID", "WELCOME_MESSAGES_FILE", "GIFT_MESSAGES_FILE",
+        "BILI_AUTO_REFRESH_COOKIE", "BILI_BROWSER",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "BILI_ROOM_ID=123\n"
+        "WELCOME_ENABLED=0\n"
+        "GIFT_THANK_ENABLED=0\n"
+        "BILI_AUTO_REFRESH_COOKIE=1\n",
+        encoding="utf-8",
+    )
+    called = {}
+
+    def fake_any(preferred="chrome"):
+        called["preferred"] = preferred
+        return (
+            {"SESSDATA": "auto-session", "bili_jct": "auto-csrf", "DedeUserID": "77"},
+            "edge",
+        )
+
+    monkeypatch.setattr(auth, "load_bilibili_cookies_any", fake_any)
+
+    settings = Settings.from_env(str(env_file))
+
+    assert called["preferred"] == "chrome"
+    assert settings.sessdata == "auto-session"
+    assert settings.bili_jct == "auto-csrf"
+    assert settings.browser == "edge"
+    saved = env_file.read_text(encoding="utf-8")
+    assert "BILI_SESSDATA=auto-session" in saved
+    assert "BILI_BILI_JCT=auto-csrf" in saved
+
+
+def test_auto_browser_cookie_failure_tells_user_what_to_do(tmp_path, monkeypatch):
+    from bilibili_welcome import auth
+
+    for key in (
+        "BILI_ROOM_ID", "BILI_SESSDATA", "BILI_BILI_JCT", "BILI_COOKIE",
+        "BILI_DEDEUSERID", "WELCOME_MESSAGES_FILE", "GIFT_MESSAGES_FILE",
+        "BILI_AUTO_REFRESH_COOKIE", "BILI_BROWSER",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "BILI_ROOM_ID=123\nWELCOME_ENABLED=0\nGIFT_THANK_ENABLED=0\n",
+        encoding="utf-8",
+    )
+
+    def fail(preferred="chrome"):
+        raise auth.BrowserCookieError("没能从本机浏览器自动读取 B 站 Cookie")
+
+    monkeypatch.setattr(auth, "load_bilibili_cookies_any", fail)
+
+    with pytest.raises(ConfigurationError, match="BILI_SESSDATA"):
         Settings.from_env(str(env_file))

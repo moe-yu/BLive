@@ -218,11 +218,9 @@ def main() -> int:
         created = create_env_file()
         if created is not None:
             print("首次运行：已自动创建配置文件 local/.env，并帮你打开它。")
-            print("请在打开的文本编辑器里填好下面三项，保存后重新双击启动：")
-            print("  BILI_ROOM_ID：你的直播间号码（直播网址 live.bilibili.com/ 后面的数字）")
-            print("  BILI_SESSDATA：浏览器的 B 站 Cookie 里 SESSDATA 的值")
-            print("  BILI_BILI_JCT：浏览器的 B 站 Cookie 里 bili_jct 的值")
-            print("不会弄？看项目根目录的 README.md，里面有一步步的说明。")
+            print("只需要填一项：BILI_ROOM_ID= 后面写你的直播间号码（直播网址 live.bilibili.com/ 后面的数字）")
+            print("保存文件后重新双击启动；B 站 Cookie 会自动从你浏览器里读取，不用手填。")
+            print("请确认浏览器已经登录过 bilibili.com。不会弄？看项目根目录的 README.md。")
             open_in_editor(created)
         else:
             print("错误：未找到配置文件 local/.env，也找不到模板 .env.example。")

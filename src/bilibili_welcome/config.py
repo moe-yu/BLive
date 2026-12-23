@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Dict, Optional, Tuple
 
@@ -144,7 +144,7 @@ class Settings:
     user_agent: str
     welcome_enabled: bool = True
     env_file: Path = Path(".env")
-    auto_refresh_cookie: bool = False
+    auto_refresh_cookie: bool = True
     browser: str = "chrome"
     live_feed_enabled: bool = True
     live_feed_types: Tuple[str, ...] = LIVE_FEED_TYPES
@@ -175,6 +175,10 @@ class Settings:
             cookies["bili_jct"] = os.environ["BILI_BILI_JCT"].strip()
         if os.getenv("BILI_DEDEUSERID", "").strip():
             cookies["DedeUserID"] = os.environ["BILI_DEDEUSERID"].strip()
+
+        # 默认开启：Cookie 可以留空，启动时自动从本机浏览器读取。
+        auto_refresh_cookie = _env_bool("BILI_AUTO_REFRESH_COOKIE", True)
+        browser = os.getenv("BILI_BROWSER", "chrome").strip().lower() or "chrome"
 
         messages_file_value = os.getenv("WELCOME_MESSAGES_FILE", "welcome-messages.md").strip()
         if not messages_file_value:
@@ -225,8 +229,8 @@ class Settings:
                 "Mozilla/5.0 AppleWebKit/537.36 Chrome/140 Safari/537.36",
             ).strip(),
             env_file=env_path,
-            auto_refresh_cookie=_env_bool("BILI_AUTO_REFRESH_COOKIE", False),
-            browser=os.getenv("BILI_BROWSER", "chrome").strip().lower() or "chrome",
+            auto_refresh_cookie=auto_refresh_cookie,
+            browser=browser,
             live_feed_enabled=_env_bool("LIVE_FEED_ENABLED", True),
             live_feed_types=_env_csv("LIVE_FEED_TYPES", LIVE_FEED_TYPES),
             live_feed_interact_types=_env_int_csv(
@@ -237,9 +241,23 @@ class Settings:
             live_feed_show_mirror=_env_bool("LIVE_FEED_SHOW_MIRROR", False),
             action_debounce=_env_float("BILI_ACTION_DEBOUNCE", 1.0),
         )
+        if (not settings.sessdata or not settings.bili_jct) and settings.auto_refresh_cookie:
+            # 只填了直播间号也能用：自动从本机已登录 B 站的浏览器读取 Cookie，并写回 local/.env。
+            from .auth import BrowserCookieError, load_bilibili_cookies_any, persist_cookies
+
+            try:
+                fresh_cookies, used_browser = load_bilibili_cookies_any(settings.browser)
+            except BrowserCookieError as exc:
+                raise ConfigurationError(
+                    f"{exc}；也可以在 local/.env 里手动填写 BILI_SESSDATA 和 BILI_BILI_JCT"
+                ) from None
+            settings.cookies.update(fresh_cookies)
+            persist_cookies(settings.env_file, fresh_cookies)
+            if used_browser != settings.browser:
+                settings = replace(settings, browser=used_browser)
         if not settings.sessdata or not settings.bili_jct:
             raise ConfigurationError(
-                "发送弹幕需要 BILI_SESSDATA 和 BILI_BILI_JCT；"
-                "请填入你自己的 B 站账号 Cookie"
+                "没有可用的 B 站 Cookie：请先用浏览器登录 bilibili.com，"
+                "或在 local/.env 里手动填写 BILI_SESSDATA 和 BILI_BILI_JCT"
             )
         return settings

@@ -3,9 +3,10 @@ from __future__ import annotations
 import asyncio
 import os
 import re
+import sys
 import tempfile
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
 
 
 class BrowserCookieError(RuntimeError):
@@ -62,6 +63,34 @@ def load_bilibili_cookies(browser: str = "chrome") -> Dict[str, str]:
             "请在该浏览器中登录 bilibili.com 后再启动机器人。"
         )
     return cookies
+
+
+def _auto_browser_order() -> Tuple[str, ...]:
+    """当前系统上最可能存有 B 站登录状态的浏览器顺序。"""
+    if sys.platform == "darwin":
+        return ("chrome", "edge", "firefox", "safari", "chromium")
+    if sys.platform.startswith("win"):
+        return ("edge", "chrome", "firefox", "chromium")
+    return ("chrome", "chromium", "firefox", "edge")
+
+
+def load_bilibili_cookies_any(preferred: str = "chrome") -> Tuple[Dict[str, str], str]:
+    """依次尝试本机浏览器，返回 (cookies, 成功读到 Cookie 的浏览器名)。
+
+    用户只填直播间号时，靠它自动找到浏览器里的 B 站登录状态，不需要手动复制 Cookie。
+    """
+    preferred = (preferred or "chrome").strip().lower()
+    browsers = [preferred] + [name for name in _auto_browser_order() if name != preferred]
+    for browser in browsers:
+        try:
+            return load_bilibili_cookies(browser), browser
+        except BrowserCookieError:
+            continue
+    raise BrowserCookieError(
+        "没能从本机浏览器自动读取 B 站 Cookie。请先用浏览器打开并登录 bilibili.com；"
+        "如果登录的不是默认浏览器，把 BILI_BROWSER 改成你用的浏览器"
+        "（chrome、edge、firefox、safari）"
+    )
 
 
 def persist_cookies(env_file: Path, cookies: Dict[str, str]) -> None:
