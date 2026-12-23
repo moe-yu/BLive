@@ -599,6 +599,23 @@ class SelectableRichLog(RichLog):
         return Strip(segments, strip.cell_length)
 
 
+class DraftInput(Input):
+    """弹幕输入框：Ctrl/Cmd+A 只全选输入框里的文字。
+
+    Textual 默认把 ctrl+a 绑成「回到行首」，command+a 则没有绑定，
+    在终端里按全选就会选中整个终端。这里改成全选输入框自身。
+    """
+
+    BINDINGS = [
+        Binding("ctrl+a,super+a", "select_all", "全选输入框", show=False),
+    ]
+
+    def action_select_all(self) -> None:
+        # 消息区可能残留鼠标划选；先清掉，Ctrl+C 才复制输入框的文字。
+        self.screen.clear_selection()
+        self.select_all()
+
+
 class LiveConsole(App[Exception]):
     CSS = """
     Screen { layout: vertical; }
@@ -634,7 +651,7 @@ class LiveConsole(App[Exception]):
         yield SelectableRichLog(max_lines=1000, min_width=1, wrap=True, id="feed")
         with Horizontal(id="draft-row"):
             yield Static("> ", id="prompt")
-            yield Input(placeholder="输入弹幕，回车发送", id="draft", select_on_focus=False, compact=True)
+            yield DraftInput(placeholder="输入弹幕，回车发送", id="draft", select_on_focus=False, compact=True)
             yield Static(f"0/{self._session.settings.max_message_length}", id="count")
             with Horizontal(id="entry-actions"):
                 yield Button("表情", id="emoticon-entry")
