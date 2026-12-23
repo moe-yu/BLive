@@ -1,100 +1,108 @@
-# BLive
+# BLive — B 站直播控制台
 
-B 站直播控制台：用 [blivedm](https://github.com/xfgryujk/blivedm) 连接直播间，在终端里实时显示弹幕、礼物、醒目留言、上舰等消息，并支持自动欢迎、自动谢礼物、手动发送弹幕和直播间音频播放。
+在电脑上双击就能用的 B 站直播间小工具：实时看弹幕、礼物、醒目留言、上舰，自动欢迎进房、自动感谢礼物，还能自己发弹幕、听直播声音。
 
-## 功能
+**不需要懂编程，也不用自己安装 Python、uv 或其他依赖**：第一次双击启动时，程序会自动下载并配置好运行环境。
 
-- 终端界面实时消息流：弹幕、礼物、醒目留言、舰长、进房/关注等互动
-- 手动发送弹幕：输入框回车发送；`Ctrl+E` 打开表情面板，`Ctrl+G` 打开发送礼物面板
-- 自动欢迎进房、自动谢礼物，文案可自定义，开关和冷却时间可配置
-- 直播间音频播放：macOS 用原生播放器（`macos_audio_player.swift`，需要 Xcode 命令行工具）；Windows / Linux 用 ffmpeg + sounddevice
-- Cookie 失效时可尝试从本机已登录的浏览器自动读取并写回
+## 准备什么
 
-## 环境要求
+- 一台能上网的电脑（macOS 或 Windows；Linux 也能用，在终端里运行 `start.py`）
+- 一个已经登录 B 站的浏览器账号（弹幕功能需要用到）
+- 你要看的直播间号码
 
-- **Python 3.10+**，推荐 3.11（启动器创建虚拟环境时默认指定 3.11）
-- **[uv](https://docs.astral.sh/uv/)**：推荐的依赖管理工具，启动器会自动调用 `uv sync` 安装依赖；没有 uv 时会退回系统 `pip` + `venv`
-- 首次安装依赖需要能访问 PyPI / GitHub 的网络
-- 一个已登录 B 站网页版的账号，用于获取 Cookie（`SESSDATA`、`bili_jct`）
-- macOS 或 Windows 可直接双击启动脚本；Linux 在终端运行
+## 三步开始
 
-## 快速开始
+### 第一步：下载项目
 
-### 1. 获取代码
+**不会用 Git 也没关系**：打开 https://github.com/moe-yu/BLive ，点右上角绿色的 `Code` 按钮 → `Download ZIP`，下载好后解压到任意文件夹（比如桌面）。
+
+<details>
+<summary>如果会用 Git</summary>
 
 ```bash
 git clone https://github.com/moe-yu/BLive.git
-cd BLive
 ```
 
-### 2. 创建本地配置
+</details>
 
-macOS / Linux：
+### 第二步：双击启动
 
-```bash
-mkdir -p local
-cp .env.example local/.env
-```
+- **macOS**：双击 `start.command`。
+  - 如果系统提示“无法打开，因为来自身份不明的开发者”，请**右键点击** `start.command` → 选择“打开” → 在弹窗里再点“打开”。
+- **Windows**：双击 `start.bat`。
+- 第一次启动会自动下载 Python、依赖等运行环境，需要联网，可能要等 1～3 分钟。请耐心看黑窗口里的提示文字，不要关掉。
+- 如果电脑上还没有 Python，脚本也会自动帮你装好，不需要你手动操作。
 
-Windows（PowerShell / CMD）：
+### 第三步：填写配置
 
-```bat
-mkdir local
-copy .env.example local\.env
-```
+第一次启动会自动在 `local` 文件夹里生成配置文件 `local/.env`，并自动用文本编辑器打开它（如果没有自动打开，就用记事本/文本编辑打开 `local/.env`）。
 
-`local/` 是每台电脑自己的运行目录（配置、日志、虚拟环境），已被 `.gitignore` 忽略，不会被提交。
+只需要填 **3 个地方**：
 
-### 3. 填写 B 站凭据
+1. `BILI_ROOM_ID=` 后面写你的直播间号码
+   例如直播间网址是 `https://live.bilibili.com/123456`，那号码就是 `123456`
+2. `BILI_SESSDATA=` 后面粘贴 SESSDATA 的值
+3. `BILI_BILI_JCT=` 后面粘贴 bili_jct 的值
 
-用任意编辑器打开 `local/.env`。每一项上方都有中文注释，最少需要填：
+保存文件，然后重新双击 `start.command`（Windows 是 `start.bat`），就会进入直播控制台了。
 
-| 配置项 | 说明 |
-| --- | --- |
-| `BILI_ROOM_ID` | 要监听的直播间数字 ID，即直播间网址 `https://live.bilibili.com/<数字>` 里的数字 |
-| `BILI_SESSDATA` | 当前登录账号的 Cookie 值 `SESSDATA` |
-| `BILI_BILI_JCT` | 当前登录账号的 Cookie 值 `bili_jct`，发送弹幕必须要有 |
-| `BILI_DEDEUSERID` | 可选，Cookie 值 `DedeUserID` |
+#### 怎么找 SESSDATA 和 bili_jct
 
-怎么拿到这些 Cookie：
+1. 打开浏览器（Chrome / Edge 都行），登录 https://www.bilibili.com ，保持登录状态
+2. 在同一个浏览器里按键盘 `F12`（有的笔记本要按 `Fn + F12`），会弹出“开发者工具”
+3. 点开顶部的 **Application**（中文版叫“应用”，找不到就在 `>>` 菜单里），在左边找到 **Cookies**，再点 `https://www.bilibili.com`
+4. 在列表里找到 `SESSDATA`，点一下它，右边的 **Value** 就是它的值，复制下来，粘贴到 `local/.env` 的 `BILI_SESSDATA=` 后面
+5. 同样找到 `bili_jct`，复制它的 Value，粘贴到 `BILI_BILI_JCT=` 后面
+6. 按 `Ctrl+S`（Mac 是 `Cmd+S`）保存 `local/.env`
 
-1. 用浏览器登录 `https://www.bilibili.com` 并保持登录状态
-2. 按 `F12` 打开开发者工具 → **Application / 应用（存储）** → **Cookies** → `https://www.bilibili.com`
-3. 找到 `SESSDATA`、`bili_jct`、`DedeUserID`，把各自的 Value 复制到 `local/.env` 对应项
-4. 保存文件
+> 粘贴时只复制 `=` 后面的内容，不要带多余的空格或引号。
 
-其他开关（是否自动欢迎、消息流显示哪些类型、冷却时间等）可以先用模板里的默认值，详见 `.env.example` 里的注释。
+## 怎么用
 
-### 4. 启动
+启动后会出现一个文字界面：
 
-- **macOS**：双击 `start.command`，或在终端执行 `python3 start.py`
-- **Windows**：双击 `start.bat`，或在终端执行 `py -3 start.py`
-- **Linux**：`python3 start.py`
+- 实时显示弹幕、礼物、醒目留言、上舰、进房等消息
+- 底部输入框直接打字，按回车发送弹幕
+- `Ctrl+E` 打开表情面板，`Ctrl+G` 打开发送礼物面板
+- `PageUp` / `PageDown` 翻看旧消息 / 新消息
+- 选中文字后按 `Ctrl+C` 复制；没有选中文字时按 `Ctrl+C` 退出程序
 
-启动器会：
+## 想改设置？
 
-1. 找到或创建 `local/.venv`，缺依赖时自动执行 `uv sync` 安装（首次可能需要几分钟）
-2. 读取 `local/.env` 并校验必填项
-3. 进入交互式终端界面；运行日志写入 `local/logs/`
+用文本编辑器打开 `local/.env` 就能改，每个配置项前面都有中文注释：
 
-如果看到“未找到本机配置 local/.env”，说明第 2 步还没做。如果看到“配置错误：发送弹幕需要 BILI_SESSDATA 和 BILI_BILI_JCT”，说明第 3 步的 Cookie 没填或填错。
+- 关掉自动欢迎：`WELCOME_ENABLED=0`
+- 关掉自动谢礼物：`GIFT_THANK_ENABLED=0`
+- 不想在终端看消息：`LIVE_FEED_ENABLED=0`
+- 只显示部分消息类型：改 `LIVE_FEED_TYPES`（可选 `danmaku` 弹幕、`gift` 礼物、`superchat` 醒目留言、`guard` 上舰、`interact` 进房等互动）
+- 改欢迎语 / 感谢礼物的文案：编辑 `welcome-messages.md` 和 `gift-thanks-messages.md`
+- 自动发弹幕的间隔、同一人冷却：改 `WELCOME_SEND_INTERVAL`、`WELCOME_USER_COOLDOWN`
+- Cookie 过期后想自动从浏览器重新读取：把 `BILI_AUTO_REFRESH_COOKIE=0` 改成 `1`，并把 `BILI_BROWSER` 改成你用的浏览器（`chrome`、`edge`、`firefox`、`safari` 等）
 
-## 配置说明
+所有配置项和默认值都写在 `.env.example` 里，看注释就能懂。
 
-完整配置项和默认值见 [`.env.example`](.env.example)。常用的有：
+## 遇到问题？
 
-- `WELCOME_ENABLED` / `GIFT_THANK_ENABLED`：是否开启自动欢迎 / 自动谢礼物（`1` 开启，`0` 关闭）
-- `WELCOME_MESSAGES_FILE` / `GIFT_MESSAGES_FILE`：欢迎语、谢礼物文案文件，相对 `local/` 目录，默认指向项目根目录的两个 `.md` 文件
-- `LIVE_FEED_ENABLED`、`LIVE_FEED_TYPES`、`LIVE_FEED_INTERACT_TYPES`：终端消息流是否显示、显示哪些类型（`danmaku`、`gift`、`superchat`、`guard`、`interact`）
-- `WELCOME_USER_COOLDOWN`、`WELCOME_SEND_INTERVAL`、`BILI_MAX_MESSAGE_LENGTH`：发送频率与长度限制
-- `BILI_AUTO_REFRESH_COOKIE`、`BILI_BROWSER`：开启后 Cookie 失效时尝试从本机浏览器重新读取
+- **双击没反应 / 提示未找到 Python / 安装失败**：确认电脑能联网后重新双击即可，脚本会自动下载所需环境。如果还不行，窗口里会告诉你原因；也可以手动安装 Python（https://www.python.org/downloads/ ，Windows 安装时勾选 “Add python.exe to PATH”）后再双击。
+- **提示“BILI_ROOM_ID 必须是直播间数字 ID”**：直播间号码没填，或者填成了网址，填纯数字就行。
+- **提示“发送弹幕需要 BILI_SESSDATA 和 BILI_BILI_JCT”**：Cookie 还没填好，按第三步重新复制粘贴。
+- **提示“Cookie 已失效”或登录失败**：在浏览器重新登录 B 站，再重新复制 `SESSDATA` 和 `bili_jct`。
+- **macOS 提示无法打开**：右键点击 `start.command` → “打开”。
+- **macOS 放不出直播声音**：需要装一下 Xcode 命令行工具（终端里运行 `xcode-select --install`）；不播声音也没影响。
+- **程序出错想看原因**：日志在 `local/logs/` 文件夹里。
 
-## 自定义文案
+## 这些文件是干什么的
 
-- `welcome-messages.md`：每行一条欢迎语，`{username}` 会替换成观众昵称
-- `gift-thanks-messages.md`：每个 Markdown 列表项一条，可用 `{username}`、`{gift_name}`、`{num}`
+- `start.command` / `start.bat`：双击启动的入口
+- `local/.env`：你的个人配置和 Cookie（只在你电脑上，不会被上传）
+- `welcome-messages.md` / `gift-thanks-messages.md`：欢迎语和感谢礼物的文案，可以随便改
+- 其他文件是程序代码，不用理会
 
-## 开发与测试
+## 安全提醒
+
+`local` 文件夹里放的是你电脑专用的东西（配置文件、Cookie、日志、装好的运行环境），已经设置了不上传到 GitHub。请不要把 `local/.env` 或里面的 Cookie 发给别人或发到网上。
+
+## 给开发者
 
 ```bash
 uv sync
@@ -102,16 +110,3 @@ uv run pytest
 ```
 
 说明：`start.py` 运行时的虚拟环境是 `local/.venv`，而直接 `uv sync` 会用项目根目录的 `.venv`，两者互不影响。想和启动器共用环境可以用 `UV_PROJECT_ENVIRONMENT=local/.venv uv sync`。
-
-## 常见问题
-
-- **提示找不到 Python 3**：安装 Python 3.10+（推荐 3.11），或安装 uv（uv 可以自动下载所需的 Python）。
-- **首次装依赖慢或失败**：检查网络能否访问 PyPI / GitHub，重新运行启动脚本即可重试。
-- **配置错误：发送弹幕需要 BILI_SESSDATA 和 BILI_BILI_JCT**：按第 3 步填写 Cookie，注意不要带多余引号或空格。
-- **Cookie 过期**：重新从浏览器复制 `SESSDATA`、`bili_jct`；或开启 `BILI_AUTO_REFRESH_COOKIE=1` 并设置 `BILI_BROWSER`（`chrome`、`chromium`、`edge`、`firefox`、`safari`），让程序尝试自动读取。
-- **macOS 音频播放失败**：需要安装 Xcode 命令行工具（`xcode-select --install`）才能编译 `macos_audio_player.swift`；不使用音频功能可以忽略。
-- **还没填 `.env` 时构建成功但启动报错**：正常现象，按第 2、3 步准备好 `local/.env` 即可。
-
-## 安全提示
-
-`local/` 目录（包含 `.env`、日志、虚拟环境）不会进入 Git；`.env.example` 只是模板，不含任何真实 Cookie。请不要把 `local/.env` 或真实 Cookie 发到 issue、聊天或任何公开位置。

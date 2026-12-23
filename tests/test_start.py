@@ -21,6 +21,71 @@ def test_venv_python_uses_bin_elsewhere(monkeypatch):
     assert start.venv_python(Path("local/.venv")) == Path("local/.venv/bin/python")
 
 
+def test_create_env_file_copies_example_once(tmp_path):
+    (tmp_path / ".env.example").write_text("BILI_ROOM_ID=\n", encoding="utf-8")
+
+    created = start.create_env_file(tmp_path)
+
+    assert created == tmp_path / "local" / ".env"
+    assert created.read_text(encoding="utf-8") == "BILI_ROOM_ID=\n"
+    assert start.create_env_file(tmp_path) is None
+
+
+def test_create_env_file_without_example(tmp_path):
+    assert start.create_env_file(tmp_path) is None
+
+
+def test_find_uv_prefers_path_then_local_bin(monkeypatch, tmp_path):
+    monkeypatch.setattr(start.shutil, "which", lambda name: "/usr/bin/uv")
+    assert start.find_uv(tmp_path) == "uv"
+
+    monkeypatch.setattr(start.shutil, "which", lambda name: None)
+    assert start.find_uv(tmp_path) is None
+
+    local = start._local_uv_path(tmp_path)
+    local.parent.mkdir(parents=True)
+    local.write_text("")
+    assert start.find_uv(tmp_path) == str(local)
+
+
+def test_install_uv_puts_uv_in_local_bin(monkeypatch, tmp_path):
+    seen = {}
+
+    def fake_run(command, env=None):
+        seen["dir"] = env["UV_INSTALL_DIR"]
+        local = start._local_uv_path(tmp_path)
+        local.parent.mkdir(parents=True, exist_ok=True)
+        local.write_text("")
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(start.subprocess, "run", fake_run)
+
+    assert start.install_uv(tmp_path) == str(start._local_uv_path(tmp_path))
+    assert seen["dir"] == str(tmp_path / "local" / "bin")
+
+
+def test_ensure_runtime_auto_installs_uv_when_missing(monkeypatch, tmp_path):
+    python = tmp_path / "local" / ".venv" / "bin" / "python"
+    seen = {}
+
+    def exists(self):
+        return bool(seen)
+
+    def fake_run(command, cwd=None, env=None):
+        seen["command"] = command
+        python.parent.mkdir(parents=True, exist_ok=True)
+        python.write_text("")
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(Path, "is_file", exists)
+    monkeypatch.setattr(start.shutil, "which", lambda name: None)
+    monkeypatch.setattr(start, "install_uv", lambda root=None: "/fake/uv")
+    monkeypatch.setattr(start.subprocess, "run", fake_run)
+
+    assert start.ensure_runtime(tmp_path) == python
+    assert seen["command"] == ["/fake/uv", "sync", "--python", "3.11"]
+
+
 def test_ensure_runtime_reuses_working_venv(monkeypatch, tmp_path):
     python = tmp_path / "local" / ".venv" / "bin" / "python"
     python.parent.mkdir(parents=True)
@@ -68,7 +133,7 @@ def test_ensure_runtime_raises_when_uv_fails(monkeypatch, tmp_path):
         lambda command, cwd=None, env=None: subprocess.CompletedProcess(command, 1),
     )
 
-    with pytest.raises(start.StartupError, match="uv"):
+    with pytest.raises(start.StartupError, match="安装失败"):
         start.ensure_runtime(tmp_path)
 
 
