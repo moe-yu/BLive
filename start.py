@@ -146,7 +146,9 @@ def main() -> int:
 
     if not ENV_FILE.is_file():
         print("错误：未找到本机配置 local/.env。")
-        print("请先在 local/ 下新建 .env，至少填写 BILI_ROOM_ID、BILI_SESSDATA、BILI_BILI_JCT。")
+        print("请把项目根目录的 .env.example 复制为 local/.env，至少填写 BILI_ROOM_ID、BILI_SESSDATA、BILI_BILI_JCT。")
+        print("  macOS / Linux：cp .env.example local/.env")
+        print("  Windows：copy .env.example local\\.env")
         pause()
         return 1
 
