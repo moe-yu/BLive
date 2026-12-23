@@ -3,6 +3,9 @@ local/
 
 # 兼容旧版本曾放在项目根目录的本机文件。
 .env
+# 任何 .env 变体（备份、分环境等）都不进 Git，只保留示例模板。
+.env.*
+!.env.example
 .venv/
 .pytest_cache/
 
