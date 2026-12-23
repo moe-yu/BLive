@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bilibili-live-welcome"
+version = "0.1.0"
+description = "使用 blivedm 显示直播消息，并通过终端和自动规则发送 B 站弹幕"
+requires-python = ">=3.10"
+dependencies = [
+    "aiohttp>=3.14,<4",
+    # aiohttp>=3.13 解 br 响应时调用 brotli.Decompressor.process(data, max_length)，
+    # 但 blivedm 固定的 Brotli 1.1.0 的 process() 只接受一个参数，会抛 TypeError；
+    # aiohttp 优先导入 brotlicffi，它的 decompress 支持 max_length，可绕开该冲突。
+    "brotlicffi>=1.2",
+    "python-dotenv>=1.0,<2",
+    "browser-cookie3>=0.20,<1",
+    "textual>=8.2,<9",
+    # ffmpeg 二进制随包分发，macOS / Windows 都不再要求用户单独安装。
+    "imageio-ffmpeg>=0.5,<1",
+    # Windows 播放：ffmpeg 解 FLV 成 PCM，sounddevice 输出。
+    "sounddevice>=0.5,<1",
+    # 使用固定源码快照；比 git+ 安装更容易通过受限网络环境下载。
+    "blivedm @ https://github.com/xfgryujk/blivedm/archive/3bf17fe862b8c2fc6bc04c81c3f0c5db95de93d6.tar.gz",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=1.5.0",
+]
+
+[project.scripts]
+bilibili-welcome = "bilibili_welcome.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.uv]
+# blivedm 把 aiohttp 锁在 ~=3.9.0、yarl 锁在 ~=1.9.3，
+# 但它只用了 3.x 中稳定的 API，用 override 解除限制。
+override-dependencies = [
+    "aiohttp>=3.14,<4",
+    "yarl>=1.25,<2",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "."]
+asyncio_mode = "auto"

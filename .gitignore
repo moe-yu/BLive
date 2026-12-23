@@ -1,0 +1,16 @@
+# 本机运行目录：里面的 Cookie、虚拟环境和缓存不应进入 Git 或复制到其他电脑。
+local/
+
+# 兼容旧版本曾放在项目根目录的本机文件。
+.env
+.venv/
+.pytest_cache/
+
+__pycache__/
+*.py[cod]
+build/
+*.egg-info/
+*.log
+
+# macOS 目录元数据
+.DS_Store
